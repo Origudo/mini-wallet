@@ -1,0 +1,28 @@
+{
+  "realm": "miniwallet",
+  "displayName": "Mini Wallet Platform",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "player",
+        "description": "Player / wallet owner account",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "admin",
+        "description": "Back-office administrator account",
+        "composite": false,
+        "clientRole": false
+      }
+    ]
+  }
+}

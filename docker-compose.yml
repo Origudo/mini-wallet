@@ -1,0 +1,118 @@
+name: miniwallet-platform
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # SQL Server: single instance hosting one database per service
+  # (MiniWallet_Users, MiniWallet_Wallet) plus the Service Bus emulator store.
+  # ---------------------------------------------------------------------------
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: miniwallet-sqlserver
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: ${MSSQL_PID:-Developer}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    ports:
+      - "${MSSQL_PORT:-1433}:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -C -b -Q "SELECT 1" -o /dev/null
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - miniwallet-network
+
+  # One-shot job: creates the per-service databases, then exits (exit code 0).
+  # Seeing "Exited (0)" for this container is the expected end state.
+  sqlserver-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: miniwallet-sqlserver-init
+    restart: "no"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - /opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -P "$$MSSQL_SA_PASSWORD" -C -b -i /scripts/init-databases.sql
+    volumes:
+      - ./deploy/sql:/scripts:ro
+    networks:
+      - miniwallet-network
+
+  # ---------------------------------------------------------------------------
+  # Keycloak: official image in development mode with realm import
+  # ---------------------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    container_name: miniwallet-keycloak
+    restart: unless-stopped
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8080}:8080"
+    volumes:
+      - ./deploy/keycloak/realm:/opt/keycloak/data/import:ro
+      - keycloak-data:/opt/keycloak/data
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3; grep -q '200 OK' <&3"
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+    networks:
+      - miniwallet-network
+
+  # ---------------------------------------------------------------------------
+  # Azure Service Bus emulator (official MCR image) using the shared SQL Server.
+  # No container healthcheck is possible: the image is distroless (no shell or
+  # HTTP client). Probe http://localhost:5300/health from the host instead.
+  # ---------------------------------------------------------------------------
+  servicebus-emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    container_name: miniwallet-servicebus-emulator
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ACCEPT_EULA: "Y"
+      SQL_SERVER: sqlserver
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      EMULATOR_HTTP_PORT: "5300"
+      SQL_WAIT_INTERVAL: "15"
+    ports:
+      - "${SERVICE_BUS_AMQP_PORT:-5672}:5672"
+      - "${SERVICE_BUS_MANAGEMENT_PORT:-5300}:5300"
+    volumes:
+      - ./deploy/servicebus/Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    networks:
+      - miniwallet-network
+
+networks:
+  miniwallet-network:
+    name: miniwallet-network
+    driver: bridge
+
+volumes:
+  mssql-data:
+    name: miniwallet-mssql-data
+  keycloak-data:
+    name: miniwallet-keycloak-data

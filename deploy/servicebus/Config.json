@@ -1,0 +1,39 @@
+
+{
+  "UserConfig": {
+    "Namespaces": [
+      {
+        "Name": "sbemulatorns",
+        "Queues": [
+          {
+            "Name": "wallet-provisioning-requests"
+          },
+          {
+            "Name": "wallet-reconciliation-requests"
+          }
+        ],
+        "Topics": [
+          {
+            "Name": "player-events",
+            "Subscriptions": [
+              {
+                "Name": "wallet-provisioning"
+              }
+            ]
+          },
+          {
+            "Name": "wallet-events",
+            "Subscriptions": [
+              {
+                "Name": "wallet-notifications"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "Logging": {
+      "Type": "Console"
+    }
+  }
+}
