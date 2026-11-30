@@ -1,0 +1,12 @@
+<Project>
+
+  <PropertyGroup>
+    <!-- Defined once so every project in the solution targets the same framework and language settings. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>
