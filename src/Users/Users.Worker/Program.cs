@@ -1,7 +1,12 @@
+using Users.Infrastructure;
 using Users.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddHostedService<Worker>();
+
+builder.Services.AddUsersPersistence(builder.Configuration);
+builder.Services.AddUsersOutboxPublishing(builder.Configuration);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHostedService<OutboxPublisherWorker>();
 
 var host = builder.Build();
 host.Run();
