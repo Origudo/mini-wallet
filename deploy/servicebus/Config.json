@@ -1,4 +1,3 @@
-
 {
   "UserConfig": {
     "Namespaces": [
@@ -17,7 +16,14 @@
             "Name": "player-events",
             "Subscriptions": [
               {
-                "Name": "wallet-provisioning"
+                "Name": "wallet-provisioning",
+                "Properties": {
+                  "DefaultMessageTimeToLive": "PT1H",
+                  "LockDuration": "PT1M",
+                  "MaxDeliveryCount": 10,
+                  "DeadLetteringOnMessageExpiration": true,
+                  "RequiresSession": false
+                }
               }
             ]
           },
