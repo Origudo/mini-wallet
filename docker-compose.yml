@@ -1,5 +1,12 @@
 name: miniwallet-platform
 
+# Connection strings used by the application processes. Containers address each other
+# by service name - never localhost - and credentials come from the environment (.env).
+x-connection-strings:
+  users: &users-db "Server=sqlserver,1433;Database=MiniWallet_Users;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+  wallet: &wallet-db "Server=sqlserver,1433;Database=MiniWallet_Wallet;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+  servicebus: &servicebus "Endpoint=sb://servicebus-emulator;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+
 services:
 
   # ---------------------------------------------------------------------------
@@ -62,6 +69,13 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KC_HEALTH_ENABLED: "true"
+      # Tokens must keep the public issuer (http://localhost:8080/...) while the APIs
+      # discover metadata over the internal service name (http://keycloak:8080).
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8080}
+      # The JWKS/document endpoints must also be reachable from inside the network;
+      # without this the discovery document advertises http://localhost:8080/... and
+      # containers try to fetch signing keys from themselves.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
       - "${KEYCLOAK_PORT:-8080}:8080"
     volumes:
@@ -103,6 +117,155 @@ services:
       - "${SERVICE_BUS_MANAGEMENT_PORT:-5300}:5300"
     volumes:
       - ./deploy/servicebus/Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    networks:
+      - miniwallet-network
+
+  # ---------------------------------------------------------------------------
+  # One-shot EF Core migration runners. They create a fresh database (or bring an
+  # existing one up to date) before the APIs and workers start.
+  # ---------------------------------------------------------------------------
+  users-migrations:
+    build:
+      context: .
+      target: migrations
+      args:
+        PROJECT: src/Users/Users.Infrastructure
+    command: ["src/Users/Users.Infrastructure"]
+    restart: "no"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      sqlserver-init:
+        condition: service_completed_successfully
+    environment:
+      ConnectionStrings__UsersDb: *users-db
+    networks:
+      - miniwallet-network
+
+  wallet-migrations:
+    build:
+      context: .
+      target: migrations
+      args:
+        PROJECT: src/Wallet/Wallet.Infrastructure
+    command: ["src/Wallet/Wallet.Infrastructure"]
+    restart: "no"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      sqlserver-init:
+        condition: service_completed_successfully
+    environment:
+      ConnectionStrings__WalletDb: *wallet-db
+    networks:
+      - miniwallet-network
+
+  # ---------------------------------------------------------------------------
+  # Application processes. Each has its own image and service so it can be deployed
+  # and scaled independently. No container_name, so `--scale` works as expected.
+  # ---------------------------------------------------------------------------
+  users-api:
+    build:
+      context: .
+      target: final
+      args:
+        PROJECT: src/Users/Users.Api
+    command: ["Users.Api.dll"]
+    restart: unless-stopped
+    depends_on:
+      users-migrations:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Authentication__Authority: http://keycloak:8080/realms/miniwallet
+      Authentication__Audience: miniwallet-api
+      Authentication__RequireHttpsMetadata: "false"
+      ConnectionStrings__UsersDb: *users-db
+    ports:
+      - "${USERS_API_PORT:-5176}:8080"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks:
+      - miniwallet-network
+
+  users-worker:
+    build:
+      context: .
+      target: final
+      args:
+        PROJECT: src/Users/Users.Worker
+    command: ["Users.Worker.dll"]
+    restart: unless-stopped
+    depends_on:
+      users-migrations:
+        condition: service_completed_successfully
+      servicebus-emulator:
+        condition: service_started
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__UsersDb: *users-db
+      ServiceBus__ConnectionString: *servicebus
+      ServiceBus__TopicName: player-events
+    networks:
+      - miniwallet-network
+
+  wallet-api:
+    build:
+      context: .
+      target: final
+      args:
+        PROJECT: src/Wallet/Wallet.Api
+    command: ["Wallet.Api.dll"]
+    restart: unless-stopped
+    depends_on:
+      wallet-migrations:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      Authentication__Authority: http://keycloak:8080/realms/miniwallet
+      Authentication__Audience: miniwallet-api
+      Authentication__RequireHttpsMetadata: "false"
+      ConnectionStrings__WalletDb: *wallet-db
+    ports:
+      - "${WALLET_API_PORT:-5070}:8080"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks:
+      - miniwallet-network
+
+  wallet-worker:
+    build:
+      context: .
+      target: final
+      args:
+        PROJECT: src/Wallet/Wallet.Worker
+    command: ["Wallet.Worker.dll"]
+    restart: unless-stopped
+    depends_on:
+      wallet-migrations:
+        condition: service_completed_successfully
+      servicebus-emulator:
+        condition: service_started
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__WalletDb: *wallet-db
+      ServiceBus__ConnectionString: *servicebus
+      ServiceBus__TopicName: player-events
+      ServiceBus__SubscriptionName: wallet-provisioning
     networks:
       - miniwallet-network
 

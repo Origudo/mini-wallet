@@ -30,6 +30,7 @@ namespace Wallet.Infrastructure.Persistence.Migrations
                 {
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     PlayerId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    SubjectId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
                     Currency = table.Column<string>(type: "nvarchar(3)", maxLength: 3, nullable: false),
                     Balance = table.Column<decimal>(type: "decimal(18,8)", precision: 18, scale: 8, nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
@@ -70,6 +71,13 @@ namespace Wallet.Infrastructure.Persistence.Migrations
                 table: "Wallets",
                 columns: new[] { "PlayerId", "Currency" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Wallets_SubjectId_Currency",
+                table: "Wallets",
+                columns: new[] { "SubjectId", "Currency" },
+                unique: true,
+                filter: "[SubjectId] <> ''");
 
             migrationBuilder.CreateIndex(
                 name: "IX_WalletTransactions_PlayerId_CreatedAt",

@@ -12,8 +12,8 @@ using Users.Infrastructure.Persistence;
 namespace Users.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(UsersDbContext))]
-    [Migration("20261201132934_AddOutboxClaimLease")]
-    partial class AddOutboxClaimLease
+    [Migration("20261202173715_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

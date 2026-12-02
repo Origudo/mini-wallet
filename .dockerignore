@@ -1,0 +1,8 @@
+# Build inputs only: never copy local build output, VCS data or secrets into the image.
+**/bin/
+**/obj/
+.git/
+.gitignore
+.vs/
+.env
+**/*.user

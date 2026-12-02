@@ -22,7 +22,9 @@ namespace Users.Infrastructure.Persistence.Migrations
                     ProcessedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                     AttemptCount = table.Column<int>(type: "int", nullable: false),
                     NextAttemptAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
-                    LastError = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true)
+                    LastError = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true),
+                    LockedBy = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: true),
+                    LockedUntil = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -46,9 +48,10 @@ namespace Users.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_OutboxMessages_ProcessedAt_NextAttemptAt",
+                name: "IX_OutboxMessages_Pending",
                 table: "OutboxMessages",
-                columns: new[] { "ProcessedAt", "NextAttemptAt" });
+                columns: new[] { "NextAttemptAt", "LockedUntil" },
+                filter: "[ProcessedAt] IS NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Players_SubjectId",
