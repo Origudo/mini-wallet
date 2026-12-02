@@ -15,7 +15,15 @@ public static class SwaggerExtensions
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
         {
-            options.SwaggerDoc("v1", new OpenApiInfo { Title = "Wallet API", Version = "v1" });
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "Wallet API",
+                Version = "v1",
+                Description =
+                    "Amounts in requests are always positive; the transaction type decides the direction. " +
+                    "Amounts in responses and transaction history are signed ledger values: negative for BET, positive for WIN. " +
+                    "Every ledger entry satisfies BalanceAfter = BalanceBefore + Amount."
+            });
 
             options.AddSecurityDefinition(SecuritySchemeName, new OpenApiSecurityScheme
             {

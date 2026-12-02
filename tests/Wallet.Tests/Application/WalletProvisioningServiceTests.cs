@@ -34,6 +34,7 @@ public sealed class WalletProvisioningServiceTests(WalletDatabaseFixture fixture
         Assert.Equal(3, wallets.Count);
         Assert.Equal(["BTC", "EUR", "USD"], wallets.Select(wallet => wallet.Currency.Code).Order());
         Assert.All(wallets, wallet => Assert.Equal(0m, wallet.Balance));
+        Assert.All(wallets, wallet => Assert.Equal($"subject-{playerId:N}", wallet.SubjectId));
 
         var inbox = await db.InboxMessages.SingleAsync();
         Assert.Equal(messageId, inbox.MessageId);
@@ -141,7 +142,7 @@ public sealed class WalletProvisioningServiceTests(WalletDatabaseFixture fixture
         var playerId = Guid.NewGuid();
         await using (var seed = fixture.CreateContext())
         {
-            seed.Wallets.Add(WalletAggregate.Create(playerId, Wallet.Domain.Wallets.Currency.Usd, Now));
+            seed.Wallets.Add(WalletAggregate.Create(playerId, $"subject-{playerId:N}", Wallet.Domain.Wallets.Currency.Usd, Now));
             await seed.SaveChangesAsync();
         }
 

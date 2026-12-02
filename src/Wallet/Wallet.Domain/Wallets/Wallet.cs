@@ -8,14 +8,17 @@ namespace Wallet.Domain.Wallets;
 /// </summary>
 public sealed class Wallet
 {
+    public const int SubjectIdMaxLength = 128;
+
     private Wallet()
     {
     }
 
-    private Wallet(Guid id, Guid playerId, Currency currency, DateTimeOffset createdAt)
+    private Wallet(Guid id, Guid playerId, string subjectId, Currency currency, DateTimeOffset createdAt)
     {
         Id = id;
         PlayerId = playerId;
+        SubjectId = subjectId;
         Currency = currency;
         Balance = 0m;
         CreatedAt = createdAt;
@@ -27,6 +30,9 @@ public sealed class Wallet
     /// <summary>Identifier owned by the Users service; no database foreign key crosses services.</summary>
     public Guid PlayerId { get; private set; }
 
+    /// <summary>Identity provider subject that owns this wallet; taken from the validated token.</summary>
+    public string SubjectId { get; private set; } = null!;
+
     public Currency Currency { get; private set; } = null!;
 
     public decimal Balance { get; private set; }
@@ -35,11 +41,22 @@ public sealed class Wallet
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    public static Wallet Create(Guid playerId, Currency? currency, DateTimeOffset now)
+    public static Wallet Create(Guid playerId, string? subjectId, Currency? currency, DateTimeOffset now)
     {
         if (playerId == Guid.Empty)
         {
             throw new DomainException("Player id is required.");
+        }
+
+        var subject = subjectId?.Trim();
+        if (string.IsNullOrEmpty(subject))
+        {
+            throw new DomainException("Player subject id is required.");
+        }
+
+        if (subject.Length > SubjectIdMaxLength)
+        {
+            throw new DomainException($"Player subject id cannot exceed {SubjectIdMaxLength} characters.");
         }
 
         if (currency is null)
@@ -47,7 +64,7 @@ public sealed class Wallet
             throw new DomainException("Currency is required.");
         }
 
-        return new Wallet(Guid.NewGuid(), playerId, currency, now);
+        return new Wallet(Guid.NewGuid(), playerId, subject, currency, now);
     }
 
     /// <summary>Adds funds. Direction and ledger recording are applied by the caller.</summary>

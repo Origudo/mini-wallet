@@ -37,7 +37,7 @@ public sealed class WalletProvisioningService(IWalletDbContext db, TimeProvider 
         {
             foreach (var currency in Currency.Supported)
             {
-                db.Wallets.Add(WalletAggregate.Create(registered.PlayerId, currency, now));
+                db.Wallets.Add(WalletAggregate.Create(registered.PlayerId, registered.SubjectId, currency, now));
             }
         }
 

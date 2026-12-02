@@ -16,6 +16,10 @@ internal sealed class WalletConfiguration : IEntityTypeConfiguration<WalletAggre
 
         builder.Property(wallet => wallet.PlayerId).IsRequired();
 
+        builder.Property(wallet => wallet.SubjectId)
+            .HasMaxLength(WalletAggregate.SubjectIdMaxLength)
+            .IsRequired();
+
         builder.Property(wallet => wallet.Currency)
             .HasConversion(currency => currency.Code, code => Currency.From(code))
             .HasMaxLength(Currency.CodeMaxLength)
@@ -30,5 +34,11 @@ internal sealed class WalletConfiguration : IEntityTypeConfiguration<WalletAggre
 
         // One wallet per player and currency. Also serves lookups by PlayerId.
         builder.HasIndex(wallet => new { wallet.PlayerId, wallet.Currency }).IsUnique();
+
+        // One wallet per identity subject and currency: the wallet the bearer of a token may touch.
+        // Wallets created before subject ids were stored keep an empty subject and are exempt.
+        builder.HasIndex(wallet => new { wallet.SubjectId, wallet.Currency })
+            .IsUnique()
+            .HasFilter("[SubjectId] <> ''");
     }
 }

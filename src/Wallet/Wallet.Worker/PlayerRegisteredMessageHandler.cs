@@ -48,6 +48,11 @@ public sealed class PlayerRegisteredMessageHandler(
             return new MessageHandlingResult(MessageHandlingOutcome.InvalidPayload, "Payload has no PlayerId.");
         }
 
+        if (string.IsNullOrWhiteSpace(registered.SubjectId))
+        {
+            return new MessageHandlingResult(MessageHandlingOutcome.InvalidPayload, "Payload has no SubjectId.");
+        }
+
         try
         {
             var result = await provisioning.ProvisionAsync(messageId, registered, cancellationToken);

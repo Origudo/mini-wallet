@@ -16,13 +16,15 @@ public sealed class WalletTransactionTypeTests
 
     [Theory]
     [InlineData("REFUND")]
+    [InlineData("DEPOSIT")]
+    [InlineData("WITHDRAWAL")]
     [InlineData("")]
     [InlineData(null)]
     public void From_UnsupportedType_IsRejected(string? input) =>
         Assert.Throws<DomainException>(() => WalletTransactionType.From(input));
 
     [Fact]
-    public void Supported_ContainsExactlyBetAndWin()
+    public void Supported_ContainsBetAndWin()
     {
         Assert.Equal(["BET", "WIN"], WalletTransactionType.Supported.Select(type => type.Code).Order());
     }

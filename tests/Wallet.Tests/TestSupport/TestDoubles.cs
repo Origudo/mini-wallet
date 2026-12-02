@@ -25,6 +25,12 @@ internal sealed class UnavailableWalletDbContext : IWalletDbContext
     public DbSet<InboxMessage> InboxMessages => throw Unavailable();
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => throw Unavailable();
+
+    public Task<TResult> ExecuteWithWalletLockAsync<TResult>(
+        Guid playerId,
+        string currency,
+        Func<WalletAggregate?, Task<TResult>> operation,
+        CancellationToken cancellationToken) => throw Unavailable();
 }
 
 /// <summary>Delegates to a real context but fails when changes are saved.</summary>
@@ -38,6 +44,13 @@ internal sealed class FailingSaveWalletDbContext(IWalletDbContext inner) : IWall
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
         throw new DbUpdateException("Simulated failure while saving wallets.");
+
+    public Task<TResult> ExecuteWithWalletLockAsync<TResult>(
+        Guid playerId,
+        string currency,
+        Func<WalletAggregate?, Task<TResult>> operation,
+        CancellationToken cancellationToken) =>
+        inner.ExecuteWithWalletLockAsync(playerId, currency, operation, cancellationToken);
 }
 
 /// <summary>
@@ -57,4 +70,11 @@ internal sealed class RacingWalletDbContext(IWalletDbContext inner, Func<Task> b
         await beforeSave();
         return await inner.SaveChangesAsync(cancellationToken);
     }
+
+    public Task<TResult> ExecuteWithWalletLockAsync<TResult>(
+        Guid playerId,
+        string currency,
+        Func<WalletAggregate?, Task<TResult>> operation,
+        CancellationToken cancellationToken) =>
+        inner.ExecuteWithWalletLockAsync(playerId, currency, operation, cancellationToken);
 }

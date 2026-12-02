@@ -24,6 +24,17 @@ public sealed class WalletModelTests
     }
 
     [Fact]
+    public void Wallets_StoreSubjectIdWithUniqueSubjectAndCurrencyIndex()
+    {
+        var wallets = Entity<WalletAggregate>();
+        var subjectId = wallets.FindProperty(nameof(WalletAggregate.SubjectId))!;
+
+        Assert.Equal(WalletAggregate.SubjectIdMaxLength, subjectId.GetMaxLength());
+        Assert.False(subjectId.IsNullable);
+        Assert.True(HasUniqueIndex(wallets, nameof(WalletAggregate.SubjectId), nameof(WalletAggregate.Currency)));
+    }
+
+    [Fact]
     public void Wallets_StoreBalanceWithFinancialPrecision()
     {
         var balance = Entity<WalletAggregate>().FindProperty(nameof(WalletAggregate.Balance))!;

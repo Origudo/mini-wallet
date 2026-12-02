@@ -20,6 +20,12 @@ public static class Money
             throw new DomainException($"{name} must be greater than zero.");
         }
 
+        return EnsureScale(amount, name);
+    }
+
+    /// <summary>Rejects amounts with more fractional digits than the ledger scale.</summary>
+    public static decimal EnsureScale(decimal amount, string name)
+    {
         if (decimal.Round(amount, Scale) != amount)
         {
             throw new DomainException($"{name} cannot have more than {Scale} decimal places.");

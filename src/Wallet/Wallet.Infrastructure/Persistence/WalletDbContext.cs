@@ -19,6 +19,27 @@ public sealed class WalletDbContext(DbContextOptions<WalletDbContext> options) :
 
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
 
+    public async Task<TResult> ExecuteWithWalletLockAsync<TResult>(
+        Guid playerId,
+        string currency,
+        Func<WalletAggregate?, Task<TResult>> operation,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+
+        // UPDLOCK serialises balance changes for this wallet until the transaction ends,
+        // so concurrent requests cannot lose an update or overdraw the balance.
+        var wallet = await Wallets
+            .FromSqlInterpolated(
+                $"SELECT * FROM dbo.Wallets WITH (UPDLOCK, ROWLOCK) WHERE PlayerId = {playerId} AND Currency = {currency}")
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var result = await operation(wallet);
+
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(WalletDbContext).Assembly);
 }

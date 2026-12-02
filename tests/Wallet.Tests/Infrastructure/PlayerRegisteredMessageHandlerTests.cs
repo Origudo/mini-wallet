@@ -62,6 +62,16 @@ public sealed class PlayerRegisteredMessageHandlerTests(WalletDatabaseFixture fi
     }
 
     [Fact]
+    public async Task HandleAsync_WithoutSubjectId_ReturnsInvalidPayload()
+    {
+        var payload = JsonSerializer.Serialize(new { PlayerId = Guid.NewGuid(), DisplayName = "d", Email = "e@example.com" });
+
+        var result = await CreateHandler(new UnavailableWalletDbContext()).HandleAsync(Guid.NewGuid().ToString(), payload, default);
+
+        Assert.Equal(MessageHandlingOutcome.InvalidPayload, result.Outcome);
+    }
+
+    [Fact]
     public async Task HandleAsync_WhenDatabaseIsUnavailable_ReturnsTransientFailure()
     {
         var result = await CreateHandler(new UnavailableWalletDbContext()).HandleAsync(Guid.NewGuid().ToString(), Payload(Guid.NewGuid()), default);
@@ -105,7 +115,7 @@ public sealed class PlayerRegisteredMessageHandlerTests(WalletDatabaseFixture fi
         var playerId = Guid.NewGuid();
         await using (var seed = fixture.CreateContext())
         {
-            seed.Wallets.Add(WalletAggregate.Create(playerId, Wallet.Domain.Wallets.Currency.Btc, Now));
+            seed.Wallets.Add(WalletAggregate.Create(playerId, $"subject-{playerId:N}", Wallet.Domain.Wallets.Currency.Btc, Now));
             await seed.SaveChangesAsync();
         }
 

@@ -62,6 +62,11 @@ namespace Wallet.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PlayerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("SubjectId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -69,6 +74,10 @@ namespace Wallet.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PlayerId", "Currency")
                         .IsUnique();
+
+                    b.HasIndex("SubjectId", "Currency")
+                        .IsUnique()
+                        .HasFilter("[SubjectId] <> ''");
 
                     b.ToTable("Wallets", (string)null);
                 });

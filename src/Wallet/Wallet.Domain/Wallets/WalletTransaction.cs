@@ -45,6 +45,7 @@ public sealed class WalletTransaction
 
     public WalletTransactionType Type { get; private set; } = null!;
 
+    /// <summary>Signed ledger amount: negative for debits, positive for credits.</summary>
     public decimal Amount { get; private set; }
 
     public decimal BalanceBefore { get; private set; }
@@ -57,8 +58,10 @@ public sealed class WalletTransaction
     public DateTimeOffset CreatedAt { get; private set; }
 
     /// <summary>
-    /// Records an entry for an already-applied balance change. The entry must move the
-    /// balance by exactly <paramref name="amount"/> and never produce a negative balance.
+    /// Records an entry for an already-applied balance change. <paramref name="amount"/> is signed:
+    /// negative for a debit (BET) and positive for a credit (WIN); the sign must match the type's
+    /// direction. The entry must move the balance by exactly that amount and never produce a
+    /// negative balance.
     /// </summary>
     public static WalletTransaction Record(
         Guid walletId,
@@ -85,7 +88,15 @@ public sealed class WalletTransaction
             throw new DomainException("Transaction type is required.");
         }
 
-        Money.EnsurePositive(amount, "Transaction amount");
+        Money.EnsureScale(amount, "Transaction amount");
+
+        var expectedSign = type.Direction == WalletTransactionDirection.Debit ? -1 : 1;
+        if (Math.Sign(amount) != expectedSign)
+        {
+            throw new DomainException(
+                $"A {type.Code} transaction amount must be {(expectedSign < 0 ? "negative" : "positive")}.");
+        }
+
         Money.EnsureNonNegative(balanceBefore, "Balance before");
         Money.EnsureNonNegative(balanceAfter, "Balance after");
 
@@ -100,9 +111,9 @@ public sealed class WalletTransaction
             throw new DomainException($"Reference id cannot exceed {ReferenceIdMaxLength} characters.");
         }
 
-        if (Math.Abs(balanceAfter - balanceBefore) != amount)
+        if (balanceAfter != balanceBefore + amount)
         {
-            throw new DomainException("Transaction amount must match the change between the before and after balances.");
+            throw new DomainException("Transaction amount must equal the change between the before and after balances.");
         }
 
         return new WalletTransaction(Guid.NewGuid(), walletId, playerId, type, amount, balanceBefore, balanceAfter, reference, createdAt);
