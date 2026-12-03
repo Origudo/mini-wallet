@@ -1,4 +1,7 @@
+using System.Reflection;
 ﻿using Microsoft.OpenApi;
+using Swashbuckle.AspNetCore.SwaggerGen;
+using Wallet.Application.Wallets;
 
 namespace Wallet.Api.Extensions;
 
@@ -20,10 +23,17 @@ public static class SwaggerExtensions
                 Title = "Wallet API",
                 Version = "v1",
                 Description =
-                    "Amounts in requests are always positive; the transaction type decides the direction. " +
-                    "Amounts in responses and transaction history are signed ledger values: negative for BET, positive for WIN. " +
-                    "Every ledger entry satisfies BalanceAfter = BalanceBefore + Amount."
+                    "Wallets, balances and the transaction ledger. Amounts in requests are always positive; the transaction " +
+                    "type decides the direction (BET debits, WIN credits). Amounts in responses and transaction history are " +
+                    "signed ledger values: negative for BET, positive for WIN. Every ledger entry satisfies " +
+                    "BalanceAfter = BalanceBefore + Amount, and a wallet balance can never become negative. " +
+                    "Wallet balances are read from the current balance column, not recomputed per request."
             });
+
+            IncludeXmlComments(options, typeof(SwaggerExtensions).Assembly, includeControllerComments: true);
+            IncludeXmlComments(options, typeof(WalletResponse).Assembly);
+
+            options.OperationFilter<SwaggerExamplesOperationFilter>();
 
             options.AddSecurityDefinition(SecuritySchemeName, new OpenApiSecurityScheme
             {
@@ -64,5 +74,19 @@ public static class SwaggerExtensions
         });
 
         return app;
+    }
+
+    /// <summary>Includes the XML documentation of an assembly when the file was generated.</summary>
+    private static void IncludeXmlComments(
+        SwaggerGenOptions options,
+        Assembly assembly,
+        bool includeControllerComments = false)
+    {
+        var xmlPath = Path.ChangeExtension(assembly.Location, ".xml");
+
+        if (File.Exists(xmlPath))
+        {
+            options.IncludeXmlComments(xmlPath, includeControllerComments);
+        }
     }
 }

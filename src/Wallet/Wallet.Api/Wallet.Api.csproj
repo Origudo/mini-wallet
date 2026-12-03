@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <UserSecretsId>acf4e7d5-d435-4f0d-aa84-cf32e0cf47cb</UserSecretsId>
+    <!-- Emit XML docs so Swagger can surface endpoint and DTO descriptions. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
