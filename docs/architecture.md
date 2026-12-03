@@ -1,6 +1,8 @@
 # MiniWallet Platform — Architecture Reference
 
-Companion to the [README](../README.md). Every diagram and query below reflects the implementation in `src/`.
+Companion to [SystemDocs.md](SystemDocs.md) and the [README](../README.md). Every diagram and query below
+reflects the implementation in `src/`; the narrative design notes live in
+[SystemDocs.md](SystemDocs.md).
 
 - [1. System context](#1-system-context)
 - [2. Component and dependency map](#2-component-and-dependency-map)
