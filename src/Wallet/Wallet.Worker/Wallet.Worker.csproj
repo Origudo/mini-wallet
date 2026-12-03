@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Wallet.Application\Wallet.Application.csproj" />
     <ProjectReference Include="..\Wallet.Infrastructure\Wallet.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Shared\MiniWallet.Observability\MiniWallet.Observability.csproj" />
   </ItemGroup>
 
 </Project>

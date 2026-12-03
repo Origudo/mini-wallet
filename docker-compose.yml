@@ -95,6 +95,33 @@ services:
       - miniwallet-network
 
   # ---------------------------------------------------------------------------
+  # Seq: structured log dashboard (development only).
+  #
+  # UIs and ingestion both work on the published port: open http://localhost:5341
+  # for the dashboard, and containers ingest over http://seq:5341. Logging is
+  # fire-and-forget, so the four processes start and run normally without Seq -
+  # no service depends on this container.
+  #
+  # This local instance runs without a login so the dashboard is immediately
+  # usable. For an authenticated instance remove SEQ_FIRSTRUN_NOAUTHENTICATION,
+  # set SEQ_FIRSTRUN_ADMINPASSWORD, and give the services a Seq__ApiKey/SEQ_API_KEY
+  # (see the README).
+  # ---------------------------------------------------------------------------
+  seq:
+    image: datalust/seq:2026.2
+    container_name: miniwallet-seq
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
+    ports:
+      - "${SEQ_UI_PORT:-5341}:80"
+    volumes:
+      - seq-data:/data
+    networks:
+      - miniwallet-network
+
+  # ---------------------------------------------------------------------------
   # Azure Service Bus emulator (official MCR image) using the shared SQL Server.
   # No container healthcheck is possible: the image is distroless (no shell or
   # HTTP client). Probe http://localhost:5300/health from the host instead.
@@ -184,6 +211,9 @@ services:
       Authentication__Audience: miniwallet-api
       Authentication__RequireHttpsMetadata: "false"
       ConnectionStrings__UsersDb: *users-db
+      # Structured logs go to Seq; an unreachable Seq never blocks the API.
+      Seq__ServerUrl: ${SEQ_SERVER_URL:-http://seq:5341}
+      Seq__ApiKey: ${SEQ_API_KEY:-}
     ports:
       - "${USERS_API_PORT:-5176}:8080"
     healthcheck:
@@ -213,6 +243,8 @@ services:
       ConnectionStrings__UsersDb: *users-db
       ServiceBus__ConnectionString: *servicebus
       ServiceBus__TopicName: player-events
+      Seq__ServerUrl: ${SEQ_SERVER_URL:-http://seq:5341}
+      Seq__ApiKey: ${SEQ_API_KEY:-}
     networks:
       - miniwallet-network
 
@@ -236,6 +268,9 @@ services:
       Authentication__Audience: miniwallet-api
       Authentication__RequireHttpsMetadata: "false"
       ConnectionStrings__WalletDb: *wallet-db
+      # Structured logs go to Seq; an unreachable Seq never blocks the API.
+      Seq__ServerUrl: ${SEQ_SERVER_URL:-http://seq:5341}
+      Seq__ApiKey: ${SEQ_API_KEY:-}
     ports:
       - "${WALLET_API_PORT:-5070}:8080"
     healthcheck:
@@ -266,6 +301,8 @@ services:
       ServiceBus__ConnectionString: *servicebus
       ServiceBus__TopicName: player-events
       ServiceBus__SubscriptionName: wallet-provisioning
+      Seq__ServerUrl: ${SEQ_SERVER_URL:-http://seq:5341}
+      Seq__ApiKey: ${SEQ_API_KEY:-}
     networks:
       - miniwallet-network
 
@@ -279,3 +316,5 @@ volumes:
     name: miniwallet-mssql-data
   keycloak-data:
     name: miniwallet-keycloak-data
+  seq-data:
+    name: miniwallet-seq-data

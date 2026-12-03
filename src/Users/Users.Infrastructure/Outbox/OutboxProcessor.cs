@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using MiniWallet.Observability;
 using Users.Application.Abstractions;
 using Users.Application.Outbox;
 using Users.Infrastructure.Persistence;
@@ -50,10 +51,24 @@ public sealed class OutboxProcessor(
             return 0;
         }
 
+        logger.LogInformation(
+            "Outbox claimed {MessageCount} message(s): {MessageIds}",
+            claimed.Count,
+            claimed.Select(message => message.Id).ToArray());
+
         var published = 0;
 
         foreach (var message in claimed)
         {
+            // The outbox message id is also the Service Bus message id, so using it as the correlation
+            // id makes the API "event saved" log, this publish and the wallet consumption searchable.
+            using var correlation = logger.BeginScope(new Dictionary<string, object>
+            {
+                ["MessageId"] = message.Id,
+                ["EventType"] = message.Type,
+                ["CorrelationId"] = message.Id.ToString()
+            });
+
             try
             {
                 await publisher.PublishAsync(message.Id, message.Type, message.Payload, cancellationToken);
@@ -61,6 +76,11 @@ public sealed class OutboxProcessor(
                 if (await CompleteAsync(message.Id, claimToken, timeProvider.GetUtcNow(), cancellationToken))
                 {
                     published++;
+
+                    logger.LogInformation(
+                        "Outbox message {MessageId} ({EventType}) published and marked processed",
+                        message.Id,
+                        message.Type);
                 }
                 else
                 {

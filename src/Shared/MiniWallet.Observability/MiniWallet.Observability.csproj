@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      Cross-cutting observability for the four application processes. Only the entry-point
+      projects reference this library; no domain, application or infrastructure project depends
+      on it, so the Clean Architecture dependency direction is unchanged.
+    -->
+    <RootNamespace>MiniWallet.Observability</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog" Version="4.4.1" />
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="11.0.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageReference Include="Serilog.Sinks.Seq" Version="9.2.0" />
+  </ItemGroup>
+
+</Project>

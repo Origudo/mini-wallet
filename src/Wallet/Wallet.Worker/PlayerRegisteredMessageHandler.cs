@@ -66,6 +66,13 @@ public sealed class PlayerRegisteredMessageHandler(
                         messageId);
                     return new MessageHandlingResult(MessageHandlingOutcome.Processed);
 
+                case WalletProvisioningResult.Duplicate:
+                    logger.LogWarning(
+                        "Duplicate message {MessageId} detected for player {PlayerId}; wallets already provisioned, skipping",
+                        messageId,
+                        registered.PlayerId);
+                    return new MessageHandlingResult(MessageHandlingOutcome.Duplicate, result.ToString());
+
                 default:
                     logger.LogInformation(
                         "Skipped provisioning for player {PlayerId} from message {MessageId}: {Result}",

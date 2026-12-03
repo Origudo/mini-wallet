@@ -19,7 +19,8 @@ namespace Wallet.Api.Controllers;
 [Route("api/v1/wallets")]
 public sealed class WalletsController(
     WalletService wallets,
-    IAuthorizationService authorization) : ControllerBase
+    IAuthorizationService authorization,
+    ILogger<WalletsController> logger) : ControllerBase
 {
     /// <summary>Records a BET or a WIN transaction.</summary>
     /// <remarks>
@@ -224,10 +225,30 @@ public sealed class WalletsController(
     /// The created resource is a ledger entry exposed through the transaction history, so
     /// there is no GET-by-id route to point a Location header at.
     /// </summary>
-    private IActionResult Transaction(Result<WalletTransactionResponse> result) =>
-        result.IsSuccess
-            ? StatusCode(StatusCodes.Status201Created, result.Value)
-            : result.ToProblemResult(this);
+    private IActionResult Transaction(Result<WalletTransactionResponse> result)
+    {
+        if (!result.IsSuccess)
+        {
+            // Rejections are logged with their business keys by WalletService.
+            return result.ToProblemResult(this);
+        }
+
+        var transaction = result.Value!;
+
+        logger.LogInformation(
+            "{TransactionType} processed for player {PlayerId}: {Amount} {Currency} on reference {ReferenceId} (transaction {TransactionId}, wallet {WalletId}, balance {BalanceBefore} -> {BalanceAfter})",
+            transaction.Type,
+            transaction.PlayerId,
+            transaction.Amount,
+            transaction.Currency,
+            transaction.ReferenceId,
+            transaction.Id,
+            transaction.WalletId,
+            transaction.BalanceBefore,
+            transaction.BalanceAfter);
+
+        return StatusCode(StatusCodes.Status201Created, transaction);
+    }
 
     private async Task<bool> IsAllowedAsync(string policy) =>
         (await authorization.AuthorizeAsync(User, policy)).Succeeded;

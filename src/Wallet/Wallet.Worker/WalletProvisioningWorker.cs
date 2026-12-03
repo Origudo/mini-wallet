@@ -1,4 +1,6 @@
 using Azure.Messaging.ServiceBus;
+using Microsoft.Extensions.Logging;
+using MiniWallet.Observability;
 using Wallet.Infrastructure.Messaging;
 
 namespace Wallet.Worker;
@@ -46,8 +48,29 @@ public sealed class WalletProvisioningWorker(
 
     private async Task OnMessageAsync(ProcessMessageEventArgs args)
     {
-        using var scope = scopeFactory.CreateScope();
-        var handler = scope.ServiceProvider.GetRequiredService<PlayerRegisteredMessageHandler>();
+        // Continue the publisher's trace when the message carries a W3C parent id, so the users-worker
+        // publish and this consumption share one TraceId in Seq.
+        var parentId = ReadDiagnosticId(args.Message);
+        using var activity = MessagingTelemetry.StartSpan("player-registered.consume", parentId);
+        activity?.SetTag("messaging.message_id", args.Message.MessageId);
+        activity?.SetTag("messaging.delivery_count", args.Message.DeliveryCount);
+
+        using var scope = logger.BeginScope(new Dictionary<string, object>
+        {
+            ["MessageId"] = args.Message.MessageId ?? string.Empty,
+            ["CorrelationId"] = args.Message.CorrelationId ?? args.Message.MessageId ?? string.Empty,
+            ["DeliveryCount"] = args.Message.DeliveryCount
+        });
+
+        logger.LogInformation(
+            "Integration event received {MessageId} (correlation {CorrelationId}, delivery {DeliveryCount}, subject {Subject})",
+            args.Message.MessageId,
+            args.Message.CorrelationId,
+            args.Message.DeliveryCount,
+            args.Message.Subject);
+
+        using var serviceScope = scopeFactory.CreateScope();
+        var handler = serviceScope.ServiceProvider.GetRequiredService<PlayerRegisteredMessageHandler>();
 
         var result = await handler.HandleAsync(
             args.Message.MessageId,
@@ -76,7 +99,7 @@ public sealed class WalletProvisioningWorker(
             default:
                 var retryDelay = RetryDelay(args.Message.DeliveryCount, options.TransientRetryDelaySeconds);
                 logger.LogWarning(
-                    "Abandoning message {MessageId} for redelivery in {RetryDelay}s (delivery count {DeliveryCount}): {Reason}",
+                    "Abandoning message {MessageId} for redelivery in {RetryDelaySeconds}s (delivery count {DeliveryCount}): {Reason}",
                     args.Message.MessageId,
                     retryDelay.TotalSeconds,
                     args.Message.DeliveryCount,
@@ -95,6 +118,14 @@ public sealed class WalletProvisioningWorker(
                 break;
         }
     }
+
+    /// <summary>Returns the W3C traceparent the publisher stamped on the message, when present.</summary>
+    private static string? ReadDiagnosticId(ServiceBusReceivedMessage message) =>
+        message.ApplicationProperties.TryGetValue("Diagnostic-Id", out var diagnosticId)
+            ? diagnosticId as string
+            : message.ApplicationProperties.TryGetValue("traceparent", out var traceParent)
+                ? traceParent as string
+                : null;
 
     /// <summary>Exponential backoff (2, 4, 8, 16, 30s...) so broker delivery attempts last longer than a blip.</summary>
     private static TimeSpan RetryDelay(int deliveryCount, int baseSeconds)

@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Users.Application\Users.Application.csproj" />
     <ProjectReference Include="..\Users.Infrastructure\Users.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Shared\MiniWallet.Observability\MiniWallet.Observability.csproj" />
   </ItemGroup>
 
 </Project>

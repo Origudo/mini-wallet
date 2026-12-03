@@ -1,8 +1,11 @@
+using MiniWallet.Observability;
 using Wallet.Api.Extensions;
 using Wallet.Application.Wallets;
 using Wallet.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddMiniWalletObservability("wallet-api");
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();

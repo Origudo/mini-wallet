@@ -20,7 +20,8 @@ namespace Users.Api.Controllers;
 public sealed class PlayersController(
     PlayerProfileService profiles,
     IValidator<CreatePlayerProfileRequest> createValidator,
-    IValidator<UpdatePlayerProfileRequest> updateValidator) : ControllerBase
+    IValidator<UpdatePlayerProfileRequest> updateValidator,
+    ILogger<PlayersController> logger) : ControllerBase
 {
     /// <summary>Creates the authenticated player's profile. Player only.</summary>
     /// <remarks>
@@ -49,7 +50,7 @@ public sealed class PlayersController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(CreatePlayerProfileRequest request, CancellationToken cancellationToken)
     {
-        var validation = await ValidateAsync(createValidator, request, cancellationToken);
+        var validation = await ValidateAsync(createValidator, nameof(Create), request, cancellationToken);
         if (validation is not null)
         {
             return validation;
@@ -103,7 +104,7 @@ public sealed class PlayersController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateMine(UpdatePlayerProfileRequest request, CancellationToken cancellationToken)
     {
-        var validation = await ValidateAsync(updateValidator, request, cancellationToken);
+        var validation = await ValidateAsync(updateValidator, nameof(UpdateMine), request, cancellationToken);
         if (validation is not null)
         {
             return validation;
@@ -162,7 +163,7 @@ public sealed class PlayersController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateById(Guid playerId, UpdatePlayerProfileRequest request, CancellationToken cancellationToken)
     {
-        var validation = await ValidateAsync(updateValidator, request, cancellationToken);
+        var validation = await ValidateAsync(updateValidator, nameof(UpdateById), request, cancellationToken);
         if (validation is not null)
         {
             return validation;
@@ -175,6 +176,7 @@ public sealed class PlayersController(
 
     private async Task<IActionResult?> ValidateAsync<T>(
         IValidator<T> validator,
+        string operation,
         T request,
         CancellationToken cancellationToken)
     {
@@ -183,6 +185,12 @@ public sealed class PlayersController(
         {
             return null;
         }
+
+        logger.LogWarning(
+            "Request validation failed for {Operation} (subject {SubjectId}): {ValidationErrors}",
+            operation,
+            User.FindFirst("sub")?.Value,
+            validationResult.Errors.Select(failure => $"{failure.PropertyName}: {failure.ErrorMessage}").ToArray());
 
         foreach (var failure in validationResult.Errors)
         {

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Wallet.Application.Abstractions;
 using Wallet.Application.Common;
 using Wallet.Domain.Common;
@@ -12,10 +14,21 @@ namespace Wallet.Application.Wallets;
 /// Balance changes run under a row lock, so concurrent requests cannot lose an update,
 /// overdraw the wallet or break the balance/ledger relationship.
 /// </summary>
-public sealed class WalletService(IWalletDbContext db, TimeProvider timeProvider)
+/// <remarks>
+/// Rejected transactions are logged at Warning with the business keys (<c>PlayerId</c>, <c>Currency</c>,
+/// <c>ReferenceId</c>, <c>TransactionType</c>) so Seq can answer "why was this bet refused?" without
+/// reading the database. Accepted transactions are logged by the controller, which also has the
+/// created ledger entry id.
+/// </remarks>
+public sealed class WalletService(
+    IWalletDbContext db,
+    TimeProvider timeProvider,
+    ILogger<WalletService>? logger = null)
 {
     private const int DefaultHistoryLimit = 50;
     private const int MaxHistoryLimit = 200;
+
+    private readonly ILogger _logger = logger ?? NullLogger<WalletService>.Instance;
 
     public async Task<Result<IReadOnlyList<WalletResponse>>> GetWalletsAsync(
         Guid playerId,
@@ -195,7 +208,24 @@ public sealed class WalletService(IWalletDbContext db, TimeProvider timeProvider
 
                     if (direction == WalletTransactionDirection.Debit)
                     {
-                        wallet.Debit(amount, now);
+                        try
+                        {
+                            wallet.Debit(amount, now);
+                        }
+                        catch (DomainException)
+                        {
+                            // The only debit rule that can fail here is the non-negative balance rule.
+                            _logger.LogWarning(
+                                "{TransactionType} rejected for player {PlayerId}: insufficient balance in {Currency} wallet {WalletId} for amount {Amount} on reference {ReferenceId}",
+                                type.Code,
+                                wallet.PlayerId,
+                                currency.Code,
+                                wallet.Id,
+                                amount,
+                                referenceId);
+
+                            throw;
+                        }
                     }
                     else
                     {
@@ -219,7 +249,7 @@ public sealed class WalletService(IWalletDbContext db, TimeProvider timeProvider
                 },
                 cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception)
         {
             // The (WalletId, Type, ReferenceId) unique index rejected a repeated reference:
             // a second bet with the same id, or a second settlement of the same bet.
@@ -233,9 +263,30 @@ public sealed class WalletService(IWalletDbContext db, TimeProvider timeProvider
 
             if (duplicate)
             {
-                return Result<WalletTransactionResponse>.Failure(
-                    type == WalletTransactionType.Bet ? WalletErrors.DuplicateBetReference : WalletErrors.BetAlreadySettled);
+                var error = type == WalletTransactionType.Bet
+                    ? WalletErrors.DuplicateBetReference
+                    : WalletErrors.BetAlreadySettled;
+
+                _logger.LogWarning(
+                    "{TransactionType} rejected for player {PlayerId}: reference {ReferenceId} already exists in {Currency} wallet {WalletId} ({ErrorCode})",
+                    type.Code,
+                    playerId,
+                    referenceId,
+                    currency.Code,
+                    walletId,
+                    error.Code);
+
+                return Result<WalletTransactionResponse>.Failure(error);
             }
+
+            _logger.LogError(
+                exception,
+                "Unexpected error recording {TransactionType} for player {PlayerId}: {Amount} {Currency} on reference {ReferenceId}",
+                type.Code,
+                playerId,
+                amount,
+                currency.Code,
+                referenceId);
 
             throw;
         }

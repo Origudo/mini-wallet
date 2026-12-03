@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Wallet.Api.Extensions;
@@ -42,10 +43,45 @@ public static class AuthenticationExtensions
                     RoleClaimType = section.GetValue("RoleClaimType", "roles"),
                     NameClaimType = section.GetValue("NameClaimType", "preferred_username")
                 };
+                // Authentication/authorization failures are expected events: log them at Warning with
+                // the request path and policy names only. Tokens and headers are never logged.
+                options.Events = new JwtBearerEvents
+                {
+                    OnAuthenticationFailed = LogAuthenticationFailed,
+                    OnForbidden = LogForbidden
+                };
             });
 
         return services;
     }
+
+    private static Task LogAuthenticationFailed(AuthenticationFailedContext context)
+    {
+        Logger(context.HttpContext).LogWarning(
+            "Access token rejected for {HttpMethod} {RequestPath}: {FailureType}",
+            context.HttpContext.Request.Method,
+            context.HttpContext.Request.Path.Value,
+            context.Exception.GetType().Name);
+
+        return Task.CompletedTask;
+    }
+
+    private static Task LogForbidden(ForbiddenContext context)
+    {
+        Logger(context.HttpContext).LogWarning(
+            "Authorization denied for {HttpMethod} {RequestPath}: policies {Policies} not satisfied by subject {SubjectId}",
+            context.HttpContext.Request.Method,
+            context.HttpContext.Request.Path.Value,
+            string.Join(",", context.HttpContext.GetEndpoint()?.Metadata.OfType<IAuthorizeData>()
+                .Select(data => data.Policy)
+                .Where(policy => !string.IsNullOrEmpty(policy)) ?? []),
+            context.HttpContext.User.FindFirst("sub")?.Value);
+
+        return Task.CompletedTask;
+    }
+
+    private static ILogger Logger(HttpContext httpContext) =>
+        httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MiniWallet.Authentication");
 
     public static IServiceCollection AddRolePolicies(this IServiceCollection services)
     {

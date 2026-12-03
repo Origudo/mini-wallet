@@ -1,9 +1,12 @@
 using FluentValidation;
+using MiniWallet.Observability;
 using Users.Api.Extensions;
 using Users.Application.Players;
 using Users.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddMiniWalletObservability("users-api");
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();

@@ -17,7 +17,13 @@ public sealed class DomainExceptionHandler(ILogger<DomainExceptionHandler> logge
             return false;
         }
 
-        logger.LogWarning(domainException, "Domain rule violation");
+        logger.LogWarning(
+            domainException,
+            "Domain rule violation on {HttpMethod} {RequestPath} for subject {SubjectId}: {RuleCode}",
+            httpContext.Request.Method,
+            httpContext.Request.Path.Value,
+            httpContext.User.FindFirst("sub")?.Value,
+            "domain_rule_violation");
 
         var problem = new ProblemDetails
         {
