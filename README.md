@@ -7,6 +7,7 @@ persist to SQL Server through EF Core, and authenticate/authorize every request 
 Everything runs locally with a single command:
 
 ```bash
+# From the repository root. Identical in PowerShell, cmd.exe, Git Bash and Linux/macOS.
 docker compose up -d
 ```
 
@@ -166,13 +167,41 @@ Deeper diagrams (sequence diagrams, ERD, outbox lifecycle) are in
 
 ### 4.1 Prerequisites
 
-- Docker Desktop (or Docker Engine + Compose v2)
+- Docker Desktop (or Docker Engine + Compose v2, invoked as `docker compose` — not the legacy `docker-compose`)
 - ~6 GB free disk for images and volumes (the two migration images are ~2.15 GB each because they carry the .NET SDK)
+- *Optional* — only for the non-Docker workflow in [§5.3](#53-running-without-docker-optional) and for running
+  the tests in [§11](#11-running-the-tests): the **.NET 10 SDK** (`global.json` pins `10.0.100` with
+  `rollForward: latestFeature`, so any 10.0.1xx feature band works) plus the `dotnet-ef` tool.
+
+**Working directory:** run every command in this README from the repository root — the folder containing
+`MiniWalletPlatform.sln`, `docker-compose.yml` and `.env`.
+
+**Shell conventions:**
+
+- Blocks whose command starts with `docker`, `dotnet` or `git` behave identically in PowerShell, `cmd.exe`,
+  Git Bash and Linux/macOS shells, and are labelled *any shell*.
+- Blocks labelled `bash` are for Linux, macOS or **Git Bash**.
+- Blocks labelled `powershell` or `bat` are the Windows equivalents, provided wherever a command genuinely
+  differs: `cp` vs `Copy-Item` vs `copy`, `export` vs `$env:` vs `set`, `curl` vs `curl.exe`, and `$(…)`
+  command substitution.
 
 ### 4.2 Configure
 
+Create your local environment file from the template, using the command for your shell:
+
 ```bash
+# Linux / macOS / Git Bash
 cp .env.example .env
+```
+
+```powershell
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+
+```bat
+:: Windows cmd.exe
+copy .env.example .env
 ```
 
 Edit `.env` and replace **every** placeholder. Only two values are mandatory — the rest have defaults:
@@ -187,6 +216,7 @@ Use a password that satisfies SQL Server policy (8+ chars, upper/lower/digit/sym
 ### 4.3 Start
 
 ```bash
+# Any shell, from the repository root.
 docker compose up -d --build
 ```
 
@@ -197,6 +227,7 @@ docker compose up -d --build
 Monitor progress:
 
 ```bash
+# Any shell, from the repository root.
 docker compose ps -a
 docker compose logs -f users-api wallet-api
 ```
@@ -218,6 +249,10 @@ docker compose logs -f users-api wallet-api
 
 `Exited (0)` is the **correct** state for `sqlserver-init`, `users-migrations` and `wallet-migrations` — they are
 one-shot jobs, not long-running services.
+
+Two demo accounts are seeded for trying the system out: **`player1` / `Player123!`** (`player` role) and
+**`admin1` / `Admin123!`** (`admin` role). Sign-in steps for both Swagger UIs are in
+[§6.4](#64-signing-in-with-the-demo-accounts).
 
 ### 4.5 Startup order
 
@@ -247,6 +282,7 @@ flowchart LR
 ### 4.6 Stop, restart and reset
 
 ```bash
+# Any shell, from the repository root.
 docker compose stop                 # stop containers, keep volumes
 docker compose down                 # remove containers and network, keep volumes
 docker compose down -v              # remove containers AND volumes (databases, Keycloak state)
@@ -261,6 +297,7 @@ docker compose up -d --build        # rebuild and start again
 Every application service is defined without `container_name`, so replicas work:
 
 ```bash
+# Any shell, from the repository root.
 docker compose up -d --scale wallet-worker=3 --scale users-worker=3
 ```
 
@@ -318,9 +355,65 @@ double-underscore environment variable (e.g. `ServiceBus__TopicName`).
 
 ### 5.3 Running without Docker (optional)
 
-With SQL Server, Keycloak and the emulator reachable on their default local ports:
+Useful for debugging in an IDE, or for running the tests in [§11](#11-running-the-tests) against the containers.
+
+**1. Provide the infrastructure.** The application settings point at the default local ports —
+`localhost:1433` (SQL Server), `localhost:8080` (Keycloak) and `localhost:5672` (Service Bus emulator) — which is
+exactly what the Compose stack publishes. The simplest way to get them is the full stack, and then stop the four
+containerised application processes so the published ports and the Service Bus subscription are not used twice:
 
 ```bash
+# Any shell, from the repository root.
+docker compose up -d
+docker compose stop users-api wallet-api users-worker wallet-worker
+```
+
+**2. Install the EF Core CLI** — not needed for the Docker workflow, whose migration images already contain it:
+
+```bash
+# Any shell, from the repository root. One-off; the version matches the Dockerfile.
+dotnet tool install --global dotnet-ef --version 10.0.3
+dotnet ef --version
+```
+
+If it is already installed, run `dotnet tool update --global dotnet-ef --version 10.0.3` instead. If
+`dotnet ef` is not found afterwards, add the tools directory to `PATH` (`%USERPROFILE%\.dotnet\tools` on
+Windows, `~/.dotnet/tools` on Linux/macOS).
+
+**3. Apply the migrations.** The design-time factories read the connection string from the
+`ConnectionStrings__UsersDb` / `ConnectionStrings__WalletDb` **environment variables**; the `.env` file is
+*not* loaded by the EF tooling, so export the values in the current shell first (same values as in `.env`):
+
+```powershell
+# Windows PowerShell — current session only
+$env:ConnectionStrings__UsersDb = "Server=localhost,1433;Database=MiniWallet_Users;User Id=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=True"
+$env:ConnectionStrings__WalletDb = "Server=localhost,1433;Database=MiniWallet_Wallet;User Id=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=True"
+```
+
+```bash
+# Linux / macOS / Git Bash — current session only
+export ConnectionStrings__UsersDb="Server=localhost,1433;Database=MiniWallet_Users;User Id=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=True"
+export ConnectionStrings__WalletDb="Server=localhost,1433;Database=MiniWallet_Wallet;User Id=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=True"
+```
+
+```bat
+:: Windows cmd.exe — current session only (no quotes around the value)
+set ConnectionStrings__UsersDb=Server=localhost,1433;Database=MiniWallet_Users;User Id=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=True
+set ConnectionStrings__WalletDb=Server=localhost,1433;Database=MiniWallet_Wallet;User Id=sa;Password=<MSSQL_SA_PASSWORD>;TrustServerCertificate=True
+```
+
+Then, in the **same** shell:
+
+```bash
+# Any shell, from the repository root.
+dotnet ef database update --project src/Users/Users.Infrastructure
+dotnet ef database update --project src/Wallet/Wallet.Infrastructure
+```
+
+**4. Build and run.** Each `dotnet run` blocks, so use one terminal per process:
+
+```bash
+# Any shell, from the repository root — one terminal per process.
 dotnet build MiniWalletPlatform.sln
 dotnet run --project src/Users/Users.Api        # http://localhost:5176
 dotnet run --project src/Wallet/Wallet.Api      # http://localhost:5070
@@ -328,15 +421,8 @@ dotnet run --project src/Users/Users.Worker
 dotnet run --project src/Wallet/Wallet.Worker
 ```
 
-Apply migrations once:
-
-```bash
-dotnet ef database update --project src/Users/Users.Infrastructure
-dotnet ef database update --project src/Wallet/Wallet.Infrastructure
-```
-
-> The design-time factories require `ConnectionStrings__UsersDb` / `ConnectionStrings__WalletDb` to be set
-> (environment variables or the repository `.env`), even for commands that never open a connection.
+`dotnet run` uses the `http` launch profile, which sets `ASPNETCORE_ENVIRONMENT=Development` (so Swagger is
+enabled) and the ports shown above.
 
 ---
 
@@ -356,12 +442,20 @@ on first start.
 | Audience mapper | adds `miniwallet-api` to the access token `aud` |
 | Token lifetime | **300 seconds** |
 
-Seeded users (development only):
+#### Demo accounts
 
-| Username | Password | Role |
-|---|---|---|
-| `player1` | `Player123!` | `player` |
-| `admin1` | `Admin123!` | `admin` |
+Two accounts are seeded by the realm import so the system can be tried out immediately. They are **local
+development credentials only** — defined in the realm JSON and never used outside this Compose environment.
+
+| Username | Password | Realm role | Profile email | What it is for |
+|---|---|---|---|---|
+| `player1` | `Player123!` | `player` | `player1@miniwallet.local` | Player self-service: create/read/update own profile, read own wallets and history, place `BET`s |
+| `admin1` | `Admin123!` | `admin` | none — an admin cannot hold a player profile through the API | Back-office: read any player's profile, wallets and history, settle a bet with a `WIN` |
+
+Both accounts sign in through the same public client (`miniwallet-swagger`) and receive a token containing
+`aud: miniwallet-api` and a `roles` claim (`["player"]` or `["admin"]`). They are created by
+[deploy/keycloak/realm/miniwallet-realm.json](deploy/keycloak/realm/miniwallet-realm.json); see
+[§6.6](#66-recreating-or-resetting-the-demo-accounts) for how to recreate or change them.
 
 ### 6.2 How a token is validated
 
@@ -401,17 +495,128 @@ A `POST /api/v1/wallets/transactions` request carries a single body, so the requ
 transaction type** inside the action: `BET` requires `player`, `WIN` requires `admin`. A token without the
 required role receives **403**, a missing/invalid token receives **401**.
 
-### 6.4 Getting a token
+### 6.4 Signing in with the demo accounts
 
-**Through Swagger (recommended):**
+Both APIs use the same Keycloak realm and the same public client, so either account works in either Swagger UI —
+the **role on the account**, not the UI you open, decides what the API allows. You only need the browser; there
+is no password grant, so tokens are always obtained through the Authorization Code + PKCE flow.
 
-1. Open <http://localhost:5176/swagger> (or <http://localhost:5070/swagger>).
-2. Click **Authorize**, choose the OAuth2 flow, and sign in as `player1` or `admin1`.
-3. Tokens last 5 minutes — re-authorize when calls start returning **401**.
+**Users Swagger — <http://localhost:5176/swagger> (sign in as `player1`)**
 
-**Through curl (password grant is disabled, so use the browser flow or a token from Swagger).**
-If you need a token outside the browser, request one interactively against the realm's token endpoint using
-the `miniwallet-swagger` client with PKCE — the same flow the Swagger UI performs.
+1. Open <http://localhost:5176/swagger>.
+2. Click **Authorize** (top right).
+3. In the `oauth2 (OAuth2, authorizationCode with PKCE)` section, keep the `openid` and `profile` scopes ticked
+   and click **Authorize**. Keycloak's login page opens in a popup.
+4. Sign in with `player1` / `Player123!`.
+5. The popup closes and the dialog reports the authorization; close it. Operations now show a locked padlock
+   and requests are sent with `Authorization: Bearer <token>`.
+6. Try **`POST /api/v1/players`** → **Try it out** → request body:
+
+   ```json
+   {
+     "displayName": "Player One",
+     "email": "player1@miniwallet.local"
+   }
+   ```
+
+   On a fresh environment this returns **201 Created**. If the profile already exists (for example after an
+   earlier run) it returns **409 `player_profile_exists`** — use **`GET /api/v1/players/me`** to read it instead.
+
+Signing in here as `admin1` works too, but the `player`-only routes then return **403**: the admin account has no
+player profile and cannot create one.
+
+**Wallet Swagger — <http://localhost:5070/swagger>**
+
+Which account you authorize with determines the operations available:
+
+| Account | Allowed in the Wallet Swagger | Rejected (403) |
+|---|---|---|
+| `player1` | `GET /wallets/me`, `GET /wallets/me/transactions`, `POST /wallets/transactions` with `type=BET` | `type=WIN`, `GET /wallets/{playerId}`, `GET /wallets/{playerId}/transactions` |
+| `admin1` | `POST /wallets/transactions` with `type=WIN`, `GET /wallets/{playerId}`, `GET /wallets/{playerId}/transactions` | `GET /wallets/me`, `GET /wallets/me/transactions`, `type=BET` |
+
+1. Open <http://localhost:5070/swagger> and click **Authorize**.
+2. Sign in with `player1` / `Player123!`.
+3. Call **`GET /api/v1/wallets/me`** → **200** with the USD, EUR and BTC wallets that were provisioned after the
+   profile was created (a few seconds after `POST /api/v1/players`; until then the call returns
+   **404 `wallets_not_found`**).
+4. To demonstrate the admin side, click **Authorize** → **Logout**, then authorize again as `admin1` /
+   `Admin123!` and call **`GET /api/v1/wallets/{playerId}`** with `player1`'s player id.
+
+Tokens are valid for **300 seconds**. When calls start returning **401**, authorize again.
+
+**Outside the browser:** because `directAccessGrantsEnabled` is `false`, the password grant is unavailable and
+`curl` cannot mint a token from credentials. Use the token from the Swagger UI, or run the same PKCE flow
+manually against
+`http://localhost:8080/realms/miniwallet/protocol/openid-connect/auth` and
+`…/protocol/openid-connect/token` with the `miniwallet-swagger` client.
+
+### 6.5 Try it out: player versus admin
+
+A minimal end-to-end demonstration using the two demo accounts. Request bodies for the transaction calls are in
+[§7.2](#72-wallet-api--apiv1wallets) and [§9.1](#91-contract).
+
+| # | Operation | Signed in as | Expected result |
+|---|---|---|---|
+| 1 | `POST /api/v1/players` | `player1` | **201** on a fresh environment; **409** `player_profile_exists` if it already exists |
+| 2 | `GET /api/v1/players/me` | `player1` | **200** — own profile |
+| 3 | `GET /api/v1/wallets/me` | `player1` | **200** — USD/EUR/BTC wallets, once provisioning has completed |
+| 4 | `POST /api/v1/wallets/transactions` `type=BET`, `amount=10` | `player1` | **201** — ledger `amount` is **-10** and `balanceAfter = balanceBefore - 10` |
+| 5 | `POST /api/v1/wallets/transactions` `type=WIN` | `player1` | **403** — WIN requires the `admin` role |
+| 6 | `GET /api/v1/wallets/{playerId}` | `player1` | **403** — admin-only route |
+| 7 | `GET /api/v1/players/{playerId}` | `player1` | **403** — admin-only route |
+| 8 | `GET /api/v1/players/me` | `admin1` | **403** — player-only route; the admin has no player profile |
+| 9 | `GET /api/v1/players/{playerId}` | `admin1` | **200** — any player's profile |
+| 10 | `GET /api/v1/wallets/{playerId}` | `admin1` | **200** — any player's wallets |
+| 11 | `POST /api/v1/wallets/transactions` `type=BET` | `admin1` | **403** — BET requires the `player` role |
+| 12 | `POST /api/v1/wallets/transactions` `type=WIN` with the `referenceId` used in step 4 | `admin1` | **201** — ledger `amount` is **+20**; a bet can be settled only once |
+| 13 | `POST /api/v1/wallets/transactions` `type=WIN` with an unknown `referenceId` | `admin1` | **404** `bet_not_found` |
+
+`{playerId}` is the `id` returned by `GET /api/v1/players/me` for `player1`. Repeating step 4 with the same
+`referenceId` returns **409** `bet_reference_exists`.
+
+Every row above was observed against the running stack, except the two **successful** transaction rows (4 and
+12): those are covered by the automated ledger tests in [§11](#11-running-the-tests) and were not replayed here,
+to avoid writing extra ledger entries into the demo database.
+
+### 6.6 Recreating or resetting the demo accounts
+
+The accounts are not created by application code or a separate script — they are part of the Keycloak **realm
+import**, so [deploy/keycloak/realm/miniwallet-realm.json](deploy/keycloak/realm/miniwallet-realm.json) is the
+single source of truth.
+
+| Situation | What happens |
+|---|---|
+| First `docker compose up -d` | Keycloak starts with `--import-realm`, with `./deploy/keycloak/realm` mounted at `/opt/keycloak/data/import`; the `miniwallet` realm, both roles, the client and both users are created |
+| Later restarts | The realm already exists, so the import is skipped — editing the JSON alone has no effect |
+| Edits made in the admin console | Persisted in the Keycloak volume but **not** written back to the JSON; a reset restores the file's state |
+
+**Full reset (also recreates the databases):**
+
+```bash
+# Any shell, from the repository root.
+docker compose down -v          # removes miniwallet-keycloak-data and miniwallet-mssql-data
+docker compose up -d --build    # realm and demo accounts are imported again
+```
+
+**Reset only Keycloak, keeping the databases:**
+
+```bash
+# Any shell, from the repository root.
+docker compose rm -sf keycloak
+docker volume rm miniwallet-keycloak-data
+docker compose up -d keycloak
+```
+
+**Change a password or add a test account:** edit `users[].credentials[].value` (and `users[].realmRoles`) in the
+realm JSON, then run one of the resets above.
+
+**Verify after a rebuild:** authorize in either Swagger UI and confirm the padlock is locked, or decode the access
+token and check that `player1` carries `"roles": ["player"]` and `admin1` carries `"roles": ["admin"]`, both with
+`"aud": "miniwallet-api"`.
+
+The `KEYCLOAK_ADMIN_USERNAME` / `KEYCLOAK_ADMIN_PASSWORD` values in `.env` are the Keycloak **admin console**
+bootstrap account (master realm). It is not a MiniWallet user, has no `player`/`admin` realm role, and cannot be
+used to call the APIs.
 
 ---
 
@@ -745,6 +950,8 @@ Concurrency behaviour is covered by real SQL Server tests, not mocks.
 ### 11.1 Commands
 
 ```bash
+# Any shell, from the repository root. The .NET 10 SDK is required (§4.1).
+
 # everything
 dotnet test MiniWalletPlatform.sln
 
@@ -753,7 +960,8 @@ dotnet test tests/Users.Tests/Users.Tests.csproj
 dotnet test tests/Wallet.Tests/Wallet.Tests.csproj
 ```
 
-Current result on a configured environment: **184 tests passing** (Users 38, Wallet 146).
+Add `--no-build` to reuse the last build output. Current result on a configured environment:
+**184 tests passing** (Users 38, Wallet 146).
 
 ### 11.2 What is covered
 
@@ -769,22 +977,39 @@ Current result on a configured environment: **184 tests passing** (Users 38, Wal
 
 Tests marked `[SqlServerFact]` / `[SqlServerTheory]` need a real SQL Server; when none is reachable they
 **skip with a reason** instead of failing. They read the connection string from
-`ConnectionStrings__UsersDb` / `ConnectionStrings__WalletDb` (environment or the repository `.env`) and create
-dedicated databases:
+`ConnectionStrings__UsersDb` / `ConnectionStrings__WalletDb`, falling back to the repository `.env` when the
+environment variable is not set (unlike the EF tooling in [§5.3](#53-running-without-docker-optional), which
+only reads the environment variable). They create dedicated databases:
 
 - `MiniWallet_Wallet_Tests` — created/migrated by the fixture (probed via `master`).
 - `MiniWallet_Users_Tests` — the Users fixture connects **to the test database itself**, so the empty database
-  must exist before the run, e.g.:
+  must exist before the run:
 
 ```sql
 IF DB_ID(N'MiniWallet_Users_Tests') IS NULL CREATE DATABASE [MiniWallet_Users_Tests];
 ```
 
+Run that statement with any SQL client against `localhost:1433`, or against the running container. Substitute
+your own SA password, and use quotes that suit your shell (single quotes in PowerShell/Git Bash, double quotes
+in `cmd.exe`):
+
+```bash
+# Any shell, from the repository root, with the stack running.
+docker exec miniwallet-sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "<MSSQL_SA_PASSWORD>" -C -Q "IF DB_ID(N'MiniWallet_Users_Tests') IS NULL CREATE DATABASE [MiniWallet_Users_Tests];"
+```
+
 With the Docker stack running (`localhost:1433` exposed), the suite runs fully:
 
 ```bash
+# Any shell, from the repository root.
 dotnet test MiniWalletPlatform.sln
 ```
+
+> An existing but empty `MiniWallet_Users_Tests` database is enough — the fixture applies its migrations itself.
+
+For the Docker stack, the `.env` values used by the tests must point at the published port: replace the
+`<sql-host>` placeholder in `ConnectionStrings__UsersDb` / `ConnectionStrings__WalletDb` with `localhost`
+(`Server=localhost,1433;…`). With a placeholder left in place the probe fails and the SQL-backed tests skip.
 
 > Concurrency and ledger tests are intentionally executed against SQL Server and are never replaced by mocks.
 
@@ -843,9 +1068,10 @@ Keycloak change, recreate them: `docker compose up -d --force-recreate users-api
 Verify (issuer identical, JWKS reachable internally):
 
 ```bash
+# bash / Git Bash. In Windows PowerShell use curl.exe (plain "curl" is an alias for Invoke-WebRequest);
+# the docker exec line is the same in both shells. cmd.exe cannot do $(...) substitution.
 curl -s http://localhost:8080/realms/miniwallet/.well-known/openid-configuration
-docker exec $(docker compose ps -q users-api) \
-  bash -c "exec 3<>/dev/tcp/keycloak/8080; printf 'GET /realms/miniwallet/protocol/openid-connect/certs HTTP/1.1\r\nHost: keycloak:8080\r\nConnection: close\r\n\r\n' >&3; head -1 <&3"
+docker exec $(docker compose ps -q users-api) bash -c "exec 3<>/dev/tcp/keycloak/8080; printf 'GET /realms/miniwallet/protocol/openid-connect/certs HTTP/1.1\r\nHost: keycloak:8080\r\nConnection: close\r\n\r\n' >&3; head -1 <&3"
 ```
 
 ### 401 shortly after a successful login
@@ -860,11 +1086,13 @@ The account already has a profile (`player_profile_exists`). Use `GET /api/v1/pl
 ### `wallet-worker` logs `Connection refused` at cold start
 
 The worker starts before the emulator finishes opening port 5672. The processor retries automatically; the
-messages go through once the emulator is ready. Confirm with `curl http://localhost:5300/health`.
+messages go through once the emulator is ready. Confirm by opening <http://localhost:5300/health> in a browser,
+or with `curl -s http://localhost:5300/health` (`curl.exe` in Windows PowerShell).
 
 ### Migrations container fails
 
 ```bash
+# Any shell, from the repository root.
 docker compose logs users-migrations wallet-migrations
 docker compose ps -a
 ```
@@ -882,6 +1110,7 @@ and re-import the realm (`docker compose down -v` removes the persisted Keycloak
 ### Rebuilding after code changes
 
 ```bash
+# Any shell, from the repository root.
 docker compose up -d --build
 ```
 
